@@ -17,8 +17,8 @@ class Node {
   setAttribute(k, v) { this.attrs[k] = v; if (k === 'id') this.id = v; if (k === 'type') this.type = v; }
   getAttribute(k) { return this.attrs[k] ?? null; }
   addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); }
-  dispatchEvent(ev) { (this.listeners[ev.type] || []).forEach(fn => fn(ev)); return true; }
-  click() { this.clickCount++; this.dispatchEvent({ type: 'click' }); }
+  dispatchEvent(ev) { if (ev.type === 'click') this.clickCount++; (this.listeners[ev.type] || []).forEach(fn => fn(ev)); return true; }
+  click() { this.dispatchEvent({ type: 'click' }); }
   getBoundingClientRect() { return { width: 200, height: 32 }; }
   closest(sel) { let cur = this; while (cur) { if (sel === 'form' && cur.tagName === 'FORM') return cur; cur = cur.parentNode; } return null; }
   getRootNode() { return this; }
@@ -56,8 +56,9 @@ function createEnv(storage = {}, hostname = 'example.org') {
   };
   win.top = win; win.self = win;
   const sandbox = {
-    window: win, document, Element: function () {}, MutationObserver: class { observe() {} },
+    window: win, document, MouseEvent: class { constructor(type) { this.type = type; } }, Element: function () {}, MutationObserver: class { observe() {} },
     Event: class { constructor(type) { this.type = type; } },
+    MouseEvent: class { constructor(type) { this.type = type; } },
     WeakRef, console, setTimeout: win.setTimeout, setInterval: win.setInterval,
     GM_getValue: (k, d) => (k in storage ? storage[k] : d),
     GM_setValue: (k, v) => { storage[k] = v; },
@@ -168,8 +169,20 @@ function el(env, tag, text, attrs = {}) {
   card.appendChild(addBtn);
   env.body.appendChild(card);
   env.win.__uaf.scan();
-  assert.equal(addBtn.clickCount, 0, '非 muse.ai 不点添加');
-  console.log('[PASS] 6. 非 muse.ai 不误点');
+  assert.equal(addBtn.clickCount, 1, '卡在安全输入 frame 时域名不是 muse.ai 也要能点');
+  console.log('[PASS] 6. 非 muse.ai frame 也能点开');
 }
 
-console.log('\nALL 6 TEST SUITES PASSED!');
+{
+  const env = createEnv({ account: 'a@b.com', password: 'Test-Pass-123456', setupShown: true }, 'example.org');
+  const card = el(env, 'div');
+  card.appendChild(el(env, 'div', '购物车'));
+  const addBtn = el(env, 'button', '添加');
+  card.appendChild(addBtn);
+  env.body.appendChild(card);
+  env.win.__uaf.scan();
+  assert.equal(addBtn.clickCount, 0, '没有保险库文案的添加不点');
+  console.log('[PASS] 7. 普通添加按钮不误点');
+}
+
+console.log('\nALL 7 TEST SUITES PASSED!');
