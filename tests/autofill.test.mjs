@@ -185,4 +185,16 @@ function el(env, tag, text, attrs = {}) {
   console.log('[PASS] 7. 普通添加按钮不误点');
 }
 
-console.log('\nALL 7 TEST SUITES PASSED!');
+{
+  const env = createEnv({ account: 'a@b.com', password: 'Test-Pass-123456', setupShown: true }, 'muse.ai');
+  const card = el(env, 'div');
+  card.appendChild(el(env, 'div', '安全存储 为example.museum创建密码'));
+  const addDiv = el(env, 'div', '添加');
+  card.appendChild(addDiv);
+  env.body.appendChild(card);
+  env.win.__uaf.scan();
+  assert.equal(addDiv.clickCount, 1, 'div 做的添加按钮也要点');
+  console.log('[PASS] 8. div 添加按钮');
+}
+
+console.log('\nALL 8 TEST SUITES PASSED!');

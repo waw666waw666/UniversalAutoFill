@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         通用账号密码自动填
 // @namespace    https://github.com/waw666waw666/UniversalAutoFill
-// @version      1.0.4
+// @version      1.0.5
 // @description  任何网站弹出账号密码框时，自动填入设定的一套通用账号密码；Muse 保险库密码卡填完自动点确定
 // @author       waw666waw666
 // @match        *://*/*
@@ -175,8 +175,9 @@
         if (!store.vaultException || !store.password) return;
         for (const root of collectRoots()) {
             if (!root.querySelectorAll) continue;
-            for (const btn of root.querySelectorAll('button, [role="button"], a, input[type="button"]')) {
+            for (const btn of root.querySelectorAll('button, [role="button"], a, input[type="button"], div, span')) {
                 if (inOwnUi(btn) || !isVisible(btn)) continue;
+                if ((btn.tagName === 'DIV' || btn.tagName === 'SPAN') && btn.children && btn.children.length > 0) continue;
                 const label = ((btn.textContent || btn.value || '') + '').replace(/\s+/g, ' ').trim().toLowerCase();
                 const isAdd = label === '添加' || label === 'add' || (label.length <= 6 && (label.includes('添加') || label === '+ add'));
                 if (!isAdd) continue;
@@ -204,7 +205,8 @@
                 att.count++;
                 att.lastAt = Date.now();
                 addClickAttempts.set(btn, att);
-                dispatchClickChain(btn);
+                const target = (btn.closest && btn.closest('button, [role="button"], a')) || btn;
+                dispatchClickChain(target);
                 console.log(TAG, '已自动点开保险库折叠卡');
                 GM_setValue('lastDiag', '已点开保险库折叠卡 ' + location.hostname);
             }
