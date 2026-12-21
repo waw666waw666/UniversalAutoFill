@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         通用账号密码自动填
 // @namespace    https://github.com/waw666waw666/UniversalAutoFill
-// @version      1.0.1
+// @version      1.0.2
 // @description  任何网站弹出账号密码框时，自动填入设定的一套通用账号密码；Muse 保险库密码卡填完自动点确定
 // @author       waw666waw666
 // @match        *://*/*
@@ -158,7 +158,46 @@
         return null;
     }
 
+
+    // 保险库折叠卡：默认只有标题+「添加」按钮，输入框还没渲染，先自动点开
+    const clickedAddButtons = new WeakSet();
+    function expandCollapsedVaultCards() {
+        if (!store.vaultException || !store.password) return;
+        if (!/(^|\.)muse\.ai$/.test(location.hostname)) return;
+        for (const root of collectRoots()) {
+            if (!root.querySelectorAll) continue;
+            for (const btn of root.querySelectorAll('button, [role="button"]')) {
+                if (clickedAddButtons.has(btn) || inOwnUi(btn) || !isVisible(btn)) continue;
+                const label = ((btn.textContent || '') + '').replace(/\s+/g, ' ').trim().toLowerCase();
+                if (label !== '添加' && label !== 'add') continue;
+                // 找最小的卡片容器：含安全存储+创建密码/保存登录，且不是已完成状态
+                let cur = btn.parentNode;
+                let matched = false;
+                for (let depth = 0; depth < 8 && cur; depth++) {
+                    const tag = (cur.tagName || '').toUpperCase();
+                    if (tag === 'BODY' || tag === 'HTML') break;
+                    const text = (cur.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    if (text.length > 0 && text.length <= 600) {
+                        const hasStore = text.includes('安全存储') || text.includes('secure store') || text.includes('secure vault') || text.includes('保险库');
+                        const hasCreate = text.includes('创建密码') || text.includes('保存登录') || text.includes('create password') || text.includes('save login') || text.includes('设置密码');
+                        const done = text.includes('已保存') || text.includes('已登录') || text.includes('saved') || text.includes('logged in');
+                        if (hasStore && hasCreate && !done) { matched = true; break; }
+                        if (hasStore && done) break;
+                    }
+                    cur = cur.parentNode || (cur.getRootNode && cur.getRootNode().host) || null;
+                    if (cur && cur.nodeType === 11) cur = cur.host;
+                }
+                if (!matched) continue;
+                clickedAddButtons.add(btn);
+                btn.click();
+                console.log(TAG, '已自动点开保险库折叠卡');
+                GM_setValue('lastDiag', '已点开保险库折叠卡 ' + location.hostname);
+            }
+        }
+    }
+
     function scan() {
+        expandCollapsedVaultCards();
         const password = store.password;
         if (!password) return;
         for (const root of collectRoots()) {

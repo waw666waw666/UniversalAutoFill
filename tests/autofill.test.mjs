@@ -37,7 +37,7 @@ class Node {
   }
 }
 
-function createEnv(storage = {}) {
+function createEnv(storage = {}, hostname = 'example.org') {
   const body = new Node('body');
   const document = new Node('#document');
   document.body = body; document.documentElement = new Node('html'); document.readyState = 'complete';
@@ -62,7 +62,7 @@ function createEnv(storage = {}) {
     GM_getValue: (k, d) => (k in storage ? storage[k] : d),
     GM_setValue: (k, v) => { storage[k] = v; },
     GM_registerMenuCommand: () => {},
-    location: { hostname: 'example.org' },
+    location: { hostname },
   };
   sandbox.Element.prototype = {};
   vm.createContext(sandbox);
@@ -140,4 +140,36 @@ function el(env, tag, text, attrs = {}) {
   console.log('[PASS] 4. 设置面板自动弹 + 保存');
 }
 
-console.log('\nALL 4 TEST SUITES PASSED!');
+// 5. v1.0.2 保险库折叠卡：muse.ai 自动点「添加」，已完成/其他域名不点
+{
+  const env = createEnv({ account: 'a@b.com', password: 'Test-Pass-123456', setupShown: true }, 'muse.ai');
+  const card = el(env, 'div');
+  card.appendChild(el(env, 'div', '安全存储 为 example.net 创建密码'));
+  const addBtn = el(env, 'button', '添加');
+  card.appendChild(addBtn);
+  env.body.appendChild(card);
+  env.win.__uaf.scan(); env.win.__uaf.scan();
+  assert.equal(addBtn.clickCount, 1, '折叠卡添加按钮只自动点一次');
+
+  const doneCard = el(env, 'div');
+  doneCard.appendChild(el(env, 'div', '安全存储 已保存登录'));
+  const doneBtn = el(env, 'button', '添加');
+  doneCard.appendChild(doneBtn);
+  env.body.appendChild(doneCard);
+  env.win.__uaf.scan();
+  assert.equal(doneBtn.clickCount, 0, '已完成状态不点');
+  console.log('[PASS] 5. 折叠卡自动点添加/已完成不点');
+}
+{
+  const env = createEnv({ account: 'a@b.com', password: 'Test-Pass-123456', setupShown: true }, 'example.org');
+  const card = el(env, 'div');
+  card.appendChild(el(env, 'div', '安全存储 为 example.net 创建密码'));
+  const addBtn = el(env, 'button', '添加');
+  card.appendChild(addBtn);
+  env.body.appendChild(card);
+  env.win.__uaf.scan();
+  assert.equal(addBtn.clickCount, 0, '非 muse.ai 不点添加');
+  console.log('[PASS] 6. 非 muse.ai 不误点');
+}
+
+console.log('\nALL 6 TEST SUITES PASSED!');
