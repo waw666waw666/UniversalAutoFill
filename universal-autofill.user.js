@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         通用账号密码自动填
 // @namespace    https://github.com/waw666waw666/UniversalAutoFill
-// @version      1.0.0
+// @version      1.0.1
 // @description  任何网站弹出账号密码框时，自动填入设定的一套通用账号密码；Muse 保险库密码卡填完自动点确定
 // @author       waw666waw666
 // @match        *://*/*
@@ -57,6 +57,7 @@
         '保存登录', 'save login', '设置密码', '新密码', 'create password',
         'set password', '不会看到你的密码', 'never see your password',
         '添加登录', 'add login', '保存到保险库', '安全保存', 'securely save',
+        'set a password', 'create a password', 'save password', '保存密码', '设置新密码', 'new password', 'secure entry', '安全输入',
     ];
     const REGISTER_CLUES = [
         '注册', '创建账号', '创建帐户', '改密码', '修改密码', '重置密码',
@@ -164,36 +165,44 @@
             if (!root.querySelectorAll) continue;
             for (const input of root.querySelectorAll('input[type="password"]')) {
                 if (filledOnce.has(input) || inOwnUi(input) || !isVisible(input)) continue;
-                if (input.value) continue; // 已有值不覆盖
                 const container = containerOf(input);
                 if (!container || !container.querySelectorAll) continue;
                 const text = (container.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
                 const pwCount = container.querySelectorAll('input[type="password"]').length;
-                const isVaultCard = VAULT_CLUES.some((c) => text.includes(c));
+                const isVaultCard = VAULT_CLUES.some((c) => text.includes(c)) || /(^|\.)muse\.ai$/.test(location.hostname);
                 const isRegister = pwCount >= 2 || REGISTER_CLUES.some((c) => text.includes(c));
 
-                if (isRegister && store.skipRegister && !(isVaultCard && store.vaultException)) continue;
+                if (isRegister && store.skipRegister && !(isVaultCard && store.vaultException)) {
+                    GM_setValue('lastDiag', '跳过注册表单 ' + location.hostname);
+                    continue;
+                }
+                if (input.value && !isVaultCard) continue; // 普通登录已有值不覆盖；保险库卡预填的生成密码要换成设定密码
 
                 filledOnce.add(input);
                 // 账号框同填（只填空的）
                 const account = store.account;
                 if (account) {
                     const acc = findAccountInput(container, input);
-                    if (acc && !acc.value) fillInput(acc, account);
+                    if (acc && (!acc.value || isVaultCard)) fillInput(acc, account);
                 }
                 // 同表单第二个密码框（确认密码）一起填，保险库卡常见
                 for (const sib of container.querySelectorAll('input[type="password"]')) {
-                    if (!sib.value && !sib.disabled && !inOwnUi(sib)) fillInput(sib, password);
+                    if ((!sib.value || isVaultCard) && !sib.disabled && !inOwnUi(sib)) fillInput(sib, password);
                 }
                 console.log(TAG, isVaultCard ? '已填保险库密码卡' : '已填账号密码');
+                GM_setValue('lastDiag', (isVaultCard ? '已填保险库卡 ' : '已填登录 ') + location.hostname);
 
                 // 保险库卡：填完直接点确定/保存；普通登录看自动提交开关
                 if (isVaultCard || store.autoSubmit) {
                     const submit = findSubmit(container);
                     if (submit) {
-                        setTimeout(() => {
+                        let tries = 0;
+                        const tryClick = () => {
                             if (submit.isConnected && !submit.disabled) submit.click();
-                        }, 380);
+                            else if (++tries < 8) setTimeout(tryClick, 500);
+                            else GM_setValue('lastDiag', '填了但确定按钮不可点 ' + location.hostname);
+                        };
+                        setTimeout(tryClick, 380);
                     }
                 }
             }
@@ -321,6 +330,7 @@
 
     if (typeof GM_registerMenuCommand === 'function') {
         GM_registerMenuCommand('打开自动填设置', openSettings);
+        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填诊断\n' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
     }
     window.__uaf = { openSettings, scan };
 

@@ -62,6 +62,7 @@ function createEnv(storage = {}) {
     GM_getValue: (k, d) => (k in storage ? storage[k] : d),
     GM_setValue: (k, v) => { storage[k] = v; },
     GM_registerMenuCommand: () => {},
+    location: { hostname: 'example.org' },
   };
   sandbox.Element.prototype = {};
   vm.createContext(sandbox);
@@ -112,6 +113,7 @@ function el(env, tag, text, attrs = {}) {
   card.appendChild(el(env, 'div', 'Secure Vault：为 example.com 设置密码，Muse 不会看到你的密码'));
   const acc = el(env, 'input', '', { type: 'text', placeholder: '用户名 / 邮箱' });
   const pw = el(env, 'input', '', { type: 'password' });
+  pw.value = 'Generated-Prefill-999'; // 保险库卡预填生成密码，必须被设定密码覆盖
   const btn = el(env, 'button', '确定');
   card.appendChild(acc); card.appendChild(pw); card.appendChild(btn);
   env.body.appendChild(card);
