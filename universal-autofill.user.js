@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         通用账号密码自动填
 // @namespace    https://github.com/waw666waw666/UniversalAutoFill
-// @version      1.0.3
+// @version      1.0.4
 // @description  任何网站弹出账号密码框时，自动填入设定的一套通用账号密码；Muse 保险库密码卡填完自动点确定
 // @author       waw666waw666
 // @match        *://*/*
@@ -165,7 +165,7 @@
     function dispatchClickChain(el) {
         for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
             try {
-                const Ev = type.startsWith('pointer') && window.PointerEvent ? window.PointerEvent : window.MouseEvent;
+                const Ev = (type.startsWith('pointer') && window.PointerEvent) || window.MouseEvent || window.Event || Event;
                 el.dispatchEvent(new Ev(type, { bubbles: true, cancelable: true, view: window }));
             } catch (e) {}
         }
