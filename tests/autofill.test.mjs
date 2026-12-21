@@ -27,6 +27,7 @@ class Node {
     const all = this.descendants();
     return all.filter(el => sel.split(',').some(part => {
       part = part.trim();
+      if (part === '*') return true;
       const m = part.match(/^([a-z]+)?(?:\[type="([^"]+)"\])?$/i);
       if (part === '[role="button"]') return el.getAttribute('role') === 'button';
       if (!m) return false;

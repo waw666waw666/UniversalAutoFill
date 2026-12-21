@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         通用账号密码自动填
 // @namespace    https://github.com/waw666waw666/UniversalAutoFill
-// @version      1.0.5
+// @version      1.0.6
 // @description  任何网站弹出账号密码框时，自动填入设定的一套通用账号密码；Muse 保险库密码卡填完自动点确定
 // @author       waw666waw666
 // @match        *://*/*
@@ -175,9 +175,8 @@
         if (!store.vaultException || !store.password) return;
         for (const root of collectRoots()) {
             if (!root.querySelectorAll) continue;
-            for (const btn of root.querySelectorAll('button, [role="button"], a, input[type="button"], div, span')) {
+            for (const btn of root.querySelectorAll('*')) {
                 if (inOwnUi(btn) || !isVisible(btn)) continue;
-                if ((btn.tagName === 'DIV' || btn.tagName === 'SPAN') && btn.children && btn.children.length > 0) continue;
                 const label = ((btn.textContent || btn.value || '') + '').replace(/\s+/g, ' ').trim().toLowerCase();
                 const isAdd = label === '添加' || label === 'add' || (label.length <= 6 && (label.includes('添加') || label === '+ add'));
                 if (!isAdd) continue;
@@ -386,7 +385,7 @@
 
     if (typeof GM_registerMenuCommand === 'function') {
         GM_registerMenuCommand('打开自动填设置', openSettings);
-        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填诊断\n' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
+        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填 v1.0.6 诊断\n密码已设：' + (!!store.password) + '\n保险库例外：' + store.vaultException + '\n最近：' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
     }
     window.__uaf = { openSettings, scan };
 
