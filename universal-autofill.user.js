@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         通用账号密码自动填
 // @namespace    https://github.com/waw666waw666/UniversalAutoFill
-// @version      1.0.6
+// @version      1.0.7
 // @description  任何网站弹出账号密码框时，自动填入设定的一套通用账号密码；Muse 保险库密码卡填完自动点确定
 // @author       waw666waw666
 // @match        *://*/*
@@ -159,30 +159,23 @@
     }
 
 
-    // 保险库折叠卡：默认只有标题+「添加」按钮，输入框还没渲染，先自动点开。
-    // 卡可能在非 muse.ai 的安全输入 frame 里，所以不卡域名，靠严格文案认卡。
-    const addClickAttempts = new WeakMap();
-    function dispatchClickChain(el) {
-        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
-            try {
-                const Ev = (type.startsWith('pointer') && window.PointerEvent) || window.MouseEvent || window.Event || Event;
-                el.dispatchEvent(new Ev(type, { bubbles: true, cancelable: true, view: window }));
-            } catch (e) {}
-        }
-        // 不再额外 el.click()，避免展开后又被第二次点击折叠回去
-    }
+    // 保险库折叠卡：控制台实测（2026-12-21）——最内层 SPAN 文字「添加」，
+    // 原生 el.click() 立刻展开；自定义鼠标事件链不触发，旧卡片元素也不能点。
+    const clickedAddLeaves = new WeakSet();
     function expandCollapsedVaultCards() {
         if (!store.vaultException || !store.password) return;
         for (const root of collectRoots()) {
             if (!root.querySelectorAll) continue;
-            for (const btn of root.querySelectorAll('*')) {
-                if (inOwnUi(btn) || !isVisible(btn)) continue;
-                const label = ((btn.textContent || btn.value || '') + '').replace(/\s+/g, ' ').trim().toLowerCase();
-                const isAdd = label === '添加' || label === 'add' || (label.length <= 6 && (label.includes('添加') || label === '+ add'));
-                if (!isAdd) continue;
-                const att = addClickAttempts.get(btn) || { count: 0, lastAt: 0 };
-                if (att.count >= 3 || Date.now() - att.lastAt < 2500) continue;
-                let cur = btn.parentNode;
+            const leaves = [...root.querySelectorAll('a, button, [role="button"], div, span')]
+                .filter((el) => el.children && el.children.length === 0)
+                .filter((el) => {
+                    const t = (el.textContent || '').trim();
+                    return t === '添加' || t.toLowerCase() === 'add';
+                })
+                .filter((el) => !clickedAddLeaves.has(el) && !inOwnUi(el) && isVisible(el))
+                .reverse(); // 最新一张卡在 DOM 最后，倒序优先点它
+            for (const el of leaves) {
+                let cur = el.parentNode;
                 let matched = false;
                 for (let depth = 0; depth < 10 && cur; depth++) {
                     const tag = (cur.tagName || '').toUpperCase();
@@ -190,24 +183,19 @@
                     const text = (cur.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     if (text.length > 0 && text.length <= 2000) {
                         const hasStore = text.includes('安全存储') || text.includes('secure store') || text.includes('secure vault') || text.includes('保险库');
-                        const hasCreate = text.includes('创建密码') || text.includes('保存登录') || text.includes('create password') || text.includes('save login') || text.includes('设置密码') || text.includes('set a password');
                         const done = text.includes('已保存') || text.includes('已登录');
-                        if (hasStore && hasCreate && !done) { matched = true; break; }
+                        if (hasStore && !done) { matched = true; break; }
+                        if (hasStore && done) break;
                     }
                     cur = cur.parentNode || (cur.getRootNode && cur.getRootNode().host) || null;
                     if (cur && cur.nodeType === 11) cur = cur.host;
                 }
-                if (!matched) {
-                    GM_setValue('lastDiag', '看到添加按钮但没认出保险库卡 ' + location.hostname);
-                    continue;
-                }
-                att.count++;
-                att.lastAt = Date.now();
-                addClickAttempts.set(btn, att);
-                const target = (btn.closest && btn.closest('button, [role="button"], a')) || btn;
-                dispatchClickChain(target);
+                if (!matched) continue;
+                clickedAddLeaves.add(el);
+                el.click();
                 console.log(TAG, '已自动点开保险库折叠卡');
                 GM_setValue('lastDiag', '已点开保险库折叠卡 ' + location.hostname);
+                return; // 一轮只点最新一张
             }
         }
     }
@@ -385,7 +373,7 @@
 
     if (typeof GM_registerMenuCommand === 'function') {
         GM_registerMenuCommand('打开自动填设置', openSettings);
-        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填 v1.0.6 诊断\n密码已设：' + (!!store.password) + '\n保险库例外：' + store.vaultException + '\n最近：' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
+        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填 v1.0.7 诊断\n密码已设：' + (!!store.password) + '\n保险库例外：' + store.vaultException + '\n最近：' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
     }
     window.__uaf = { openSettings, scan };
 
