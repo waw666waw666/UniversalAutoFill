@@ -30,6 +30,7 @@ class Node {
       if (part === '*') return true;
       const m = part.match(/^([a-z]+)?(?:\[type="([^"]+)"\])?$/i);
       if (part === '[role="button"]') return el.getAttribute('role') === 'button';
+      if (part === 'a[href*="browser-credentials"]') return el.tagName === 'A' && (el.getAttribute('href') || '').includes('browser-credentials');
       if (!m) return false;
       if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
       if (m[2] && (el.getAttribute('type') || el.type) !== m[2]) return false;
@@ -198,4 +199,19 @@ function el(env, tag, text, attrs = {}) {
   console.log('[PASS] 8. div 添加按钮');
 }
 
-console.log('\nALL 8 TEST SUITES PASSED!');
+{
+  const env = createEnv({ account: 'a@b.com', password: 'Test-Pass-123456', setupShown: true }, 'muse.ai');
+  const card = el(env, 'div');
+  card.appendChild(el(env, 'div', 'Secure Store Create password for example.com'));
+  const link = el(env, 'a');
+  link.setAttribute('href', 'https://muse.ai/connect/browser-credentials?x=1');
+  const inner = el(env, 'span', 'Continue');
+  link.appendChild(inner);
+  card.appendChild(link);
+  env.body.appendChild(card);
+  env.win.__uaf.scan(); env.win.__uaf.scan();
+  assert.equal(inner.clickCount, 1, '链接兜底点内部文本节点且只点一次');
+  console.log('[PASS] 9. browser-credentials 兜底');
+}
+
+console.log('\nALL 9 TEST SUITES PASSED!');

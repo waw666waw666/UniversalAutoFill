@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         通用账号密码自动填
 // @namespace    https://github.com/waw666waw666/UniversalAutoFill
-// @version      1.0.7
+// @version      1.0.8
 // @description  任何网站弹出账号密码框时，自动填入设定的一套通用账号密码；Muse 保险库密码卡填完自动点确定
 // @author       waw666waw666
 // @match        *://*/*
@@ -161,41 +161,68 @@
 
     // 保险库折叠卡：控制台实测（2026-12-21）——最内层 SPAN 文字「添加」，
     // 原生 el.click() 立刻展开；自定义鼠标事件链不触发，旧卡片元素也不能点。
-    const clickedAddLeaves = new WeakSet();
+    // v1.0.8 兜底：a[href*="browser-credentials"] 链接特征，抗语言/文案改版。
+    const clickedAddEls = new WeakSet();
+    const clickedAddCards = new WeakSet();
+    function isDisabledEl(el) {
+        return !!(el.disabled || (el.getAttribute && el.getAttribute('aria-disabled') === 'true'));
+    }
+    function vaultCardOf(el) {
+        let cur = el.parentNode;
+        for (let depth = 0; depth < 10 && cur; depth++) {
+            const tag = (cur.tagName || '').toUpperCase();
+            if (tag === 'BODY' || tag === 'HTML') break;
+            const text = (cur.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            if (text.length > 0 && text.length <= 2000) {
+                const hasStore = text.includes('安全存储') || text.includes('secure store') || text.includes('secure vault') || text.includes('保险库');
+                const done = text.includes('已保存') || text.includes('已登录') || text.includes('saved') || text.includes('signed in');
+                if (hasStore && done) return null;
+                if (hasStore) return cur;
+            }
+            cur = cur.parentNode || (cur.getRootNode && cur.getRootNode().host) || null;
+            if (cur && cur.nodeType === 11) cur = cur.host;
+        }
+        return null;
+    }
+    function clickAddOnce(el, card, how) {
+        clickedAddEls.add(el);
+        if (card) clickedAddCards.add(card);
+        el.click();
+        console.log(TAG, '已自动点开保险库折叠卡（' + how + '）');
+        GM_setValue('lastDiag', '已点开保险库折叠卡（' + how + '）' + location.hostname);
+    }
     function expandCollapsedVaultCards() {
         if (!store.vaultException || !store.password) return;
         for (const root of collectRoots()) {
             if (!root.querySelectorAll) continue;
+            // 规则一：文案命中（v1.0.7 实测写法）
             const leaves = [...root.querySelectorAll('a, button, [role="button"], div, span')]
                 .filter((el) => el.children && el.children.length === 0)
                 .filter((el) => {
                     const t = (el.textContent || '').trim();
                     return t === '添加' || t.toLowerCase() === 'add';
                 })
-                .filter((el) => !clickedAddLeaves.has(el) && !inOwnUi(el) && isVisible(el))
-                .reverse(); // 最新一张卡在 DOM 最后，倒序优先点它
+                .filter((el) => !clickedAddEls.has(el) && !isDisabledEl(el) && !inOwnUi(el) && isVisible(el))
+                .reverse();
             for (const el of leaves) {
-                let cur = el.parentNode;
-                let matched = false;
-                for (let depth = 0; depth < 10 && cur; depth++) {
-                    const tag = (cur.tagName || '').toUpperCase();
-                    if (tag === 'BODY' || tag === 'HTML') break;
-                    const text = (cur.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-                    if (text.length > 0 && text.length <= 2000) {
-                        const hasStore = text.includes('安全存储') || text.includes('secure store') || text.includes('secure vault') || text.includes('保险库');
-                        const done = text.includes('已保存') || text.includes('已登录');
-                        if (hasStore && !done) { matched = true; break; }
-                        if (hasStore && done) break;
-                    }
-                    cur = cur.parentNode || (cur.getRootNode && cur.getRootNode().host) || null;
-                    if (cur && cur.nodeType === 11) cur = cur.host;
-                }
-                if (!matched) continue;
-                clickedAddLeaves.add(el);
-                el.click();
-                console.log(TAG, '已自动点开保险库折叠卡');
-                GM_setValue('lastDiag', '已点开保险库折叠卡 ' + location.hostname);
-                return; // 一轮只点最新一张
+                const card = vaultCardOf(el);
+                if (!card || clickedAddCards.has(card)) continue;
+                clickAddOnce(el, card, '文案命中');
+                return;
+            }
+            // 规则二：browser-credentials 链接特征兜底
+            const links = [...root.querySelectorAll('a[href*="browser-credentials"]')]
+                .filter((el) => !clickedAddEls.has(el) && !isDisabledEl(el) && !inOwnUi(el) && isVisible(el))
+                .reverse();
+            for (const link of links) {
+                const card = vaultCardOf(link) || link;
+                if (clickedAddCards.has(card)) continue;
+                const inner = [...link.querySelectorAll('*')]
+                    .filter((el) => el.children && el.children.length === 0 && (el.textContent || '').trim() && isVisible(el))
+                    .pop();
+                clickAddOnce(inner || link, card, 'browser-credentials 兜底命中');
+                clickedAddEls.add(link);
+                return;
             }
         }
     }
@@ -373,7 +400,7 @@
 
     if (typeof GM_registerMenuCommand === 'function') {
         GM_registerMenuCommand('打开自动填设置', openSettings);
-        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填 v1.0.7 诊断\n密码已设：' + (!!store.password) + '\n保险库例外：' + store.vaultException + '\n最近：' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
+        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填 v1.0.8 诊断\n密码已设：' + (!!store.password) + '\n保险库例外：' + store.vaultException + '\n最近：' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
     }
     window.__uaf = { openSettings, scan };
 
