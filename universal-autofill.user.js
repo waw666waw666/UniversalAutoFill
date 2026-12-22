@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         通用账号密码自动填
 // @namespace    https://github.com/waw666waw666/UniversalAutoFill
-// @version      1.0.8
+// @version      1.0.9
 // @description  任何网站弹出账号密码框时，自动填入设定的一套通用账号密码；Muse 保险库密码卡填完自动点确定
 // @author       waw666waw666
 // @match        *://*/*
@@ -227,7 +227,45 @@
         }
     }
 
+    // 登录方式选择卡（2026-12-22 实测截图）：「用 Google 继续 / 账号和密码」
+    // 两个选项，自动点「账号和密码」，永不点 Google。只在 muse.ai 聊天页认，
+    // 且祖先卡片文案须同时带 google 和方法提问，避免误点普通页面同名文字。
+    const clickedMethodEls = new WeakSet();
+    const METHOD_LABELS = new Set(['账号和密码', '用户名和密码', '邮箱和密码', 'username and password', 'email and password']);
+    function choosePasswordMethod() {
+        if (!store.vaultException || !store.password) return;
+        if (!/(^|\.)muse\.ai$/.test(location.hostname)) return;
+        for (const root of collectRoots()) {
+            if (!root.querySelectorAll) continue;
+            const leaves = [...root.querySelectorAll('a, button, [role="button"], div, span')]
+                .filter((el) => el.children && el.children.length === 0)
+                .filter((el) => METHOD_LABELS.has((el.textContent || '').trim().toLowerCase()))
+                .filter((el) => !clickedMethodEls.has(el) && !isDisabledEl(el) && !inOwnUi(el) && isVisible(el))
+                .reverse();
+            for (const el of leaves) {
+                let cur = el.parentNode, ok = false;
+                for (let depth = 0; depth < 10 && cur; depth++) {
+                    const tag = (cur.tagName || '').toUpperCase();
+                    if (tag === 'BODY' || tag === 'HTML') break;
+                    const text = (cur.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    if (text.length > 0 && text.length <= 2000 && text.includes('google')
+                        && (text.includes('哪种方法') || text.includes('登录方法') || text.includes('让你通过')
+                            || text.includes('sign-in method') || text.includes('how would you like'))) { ok = true; break; }
+                    cur = cur.parentNode || (cur.getRootNode && cur.getRootNode().host) || null;
+                    if (cur && cur.nodeType === 11) cur = cur.host;
+                }
+                if (!ok) continue;
+                clickedMethodEls.add(el);
+                el.click();
+                console.log(TAG, '已自动选账号和密码登录');
+                GM_setValue('lastDiag', '已自动选账号和密码登录 ' + location.hostname);
+                return;
+            }
+        }
+    }
+
     function scan() {
+        choosePasswordMethod();
         expandCollapsedVaultCards();
         const password = store.password;
         if (!password) return;
@@ -400,7 +438,7 @@
 
     if (typeof GM_registerMenuCommand === 'function') {
         GM_registerMenuCommand('打开自动填设置', openSettings);
-        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填 v1.0.8 诊断\n密码已设：' + (!!store.password) + '\n保险库例外：' + store.vaultException + '\n最近：' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
+        GM_registerMenuCommand('查看自动填诊断', () => alert('通用账号密码自动填 v1.0.9 诊断\n密码已设：' + (!!store.password) + '\n保险库例外：' + store.vaultException + '\n最近：' + (GM_getValue('lastDiag', '还没有记录') || '还没有记录')));
     }
     window.__uaf = { openSettings, scan };
 
