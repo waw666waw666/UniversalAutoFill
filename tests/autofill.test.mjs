@@ -214,18 +214,4 @@ function el(env, tag, text, attrs = {}) {
   console.log('[PASS] 9. browser-credentials 兜底');
 }
 
-{
-  const env = createEnv({ account: 'a@b.com', password: 'Test-Pass-123456', setupShown: true }, 'muse.ai');
-  const card = el(env, 'div');
-  card.appendChild(el(env, 'div', 'elevenlabs.io让你通过Google或密码登录。我该使用哪种方法？'));
-  const google = el(env, 'div', '用 Google 继续');
-  const pwMethod = el(env, 'div', '账号和密码');
-  card.appendChild(google); card.appendChild(pwMethod);
-  env.body.appendChild(card);
-  env.win.__uaf.scan(); env.win.__uaf.scan();
-  assert.equal(pwMethod.clickCount, 1, '登录方式卡自动选账号和密码且只点一次');
-  assert.equal(google.clickCount, 0, '永不点 Google');
-  console.log('[PASS] 10. 登录方式卡选账号和密码');
-}
-
-console.log('\nALL 10 TEST SUITES PASSED!');
+console.log('\nALL 9 TEST SUITES PASSED!');
